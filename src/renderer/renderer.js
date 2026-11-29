@@ -1454,6 +1454,9 @@ window.presenceAPI.loadConfig().then((store) => {
   }
   if (store.presenceStatus) setStatus(store.presenceStatus);
   if (store.updated) showToast(`Atualizado para a versão ${store.appVersion}.`, 5000);
+  if (store.unreadableConfig) {
+    showToast("Outro programa bloqueou o arquivo de configuração. Para não perder seus perfis, o Studio não vai salvar mudanças até ser aberto de novo.", 10000);
+  }
   if (store.corruptedBackup) {
     showToast("O arquivo de configuração estava corrompido e foi guardado como cópia. Os perfis voltaram ao padrão.", 8000);
   }

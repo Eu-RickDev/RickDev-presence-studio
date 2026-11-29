@@ -4,6 +4,8 @@ const { normalizeAutomationRules } = require("./automation");
 
 const PROFILE_COUNT = 5;
 const CONFIG_FILE = "presence-config.json";
+const READ_ATTEMPTS = 4;
+const READ_RETRY_MS = 150;
 const EXPORT_FORMAT = "rickdev-presence-profiles";
 const EXPORT_FORMAT_VERSION = 2;
 const MAX_IMPORT_BYTES = 1024 * 1024;
@@ -232,21 +234,43 @@ function timestampForFile(date = new Date()) {
   return date.toISOString().replace(/[:.]/g, "-");
 }
 
+function pause(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
 function createConfigStore(getDirectory, options = {}) {
   const fileSystem = options.fileSystem || fs;
   const onCorrupted = options.onCorrupted || (() => {});
+  const onUnreadable = options.onUnreadable || (() => {});
+  const wait = options.wait || pause;
+  let writesBlocked = false;
 
   function configPath() {
     return path.join(getDirectory(), CONFIG_FILE);
   }
 
+  function readConfig() {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return fileSystem.readFileSync(configPath(), "utf8");
+      } catch (error) {
+        if (error.code === "ENOENT") return undefined;
+        if (attempt >= READ_ATTEMPTS) throw error;
+        wait(READ_RETRY_MS);
+      }
+    }
+  }
+
   function load() {
     let raw;
     try {
-      raw = fileSystem.readFileSync(configPath(), "utf8");
+      raw = readConfig();
     } catch {
+      writesBlocked = true;
+      onUnreadable();
       return normalizeProfiles();
     }
+    if (raw === undefined) return normalizeProfiles();
 
     try {
       return normalizeProfiles(JSON.parse(raw.replace(/^﻿/, "")));
@@ -266,6 +290,7 @@ function createConfigStore(getDirectory, options = {}) {
 
   function save(data) {
     const normalized = normalizeProfiles(data);
+    if (writesBlocked) return normalized;
     fileSystem.mkdirSync(getDirectory(), { recursive: true });
     writeJsonAtomic(configPath(), normalized, fileSystem);
     return normalized;

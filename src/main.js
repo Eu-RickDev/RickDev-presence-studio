@@ -89,6 +89,7 @@ let trayNoticeShown = false;
 let startupStatus = { ok: true, active: false };
 let lastStatus = { status: "offline", message: "Desconectado" };
 let corruptedConfigBackup;
+let configUnreadable = false;
 let mediaWatcher;
 let lastMediaPayload;
 let latestMedia;
@@ -142,6 +143,9 @@ const startupManager = createStartupManager(app);
 const configStore = createConfigStore(() => app.getPath("userData"), {
   onCorrupted: (backup) => {
     corruptedConfigBackup = backup;
+  },
+  onUnreadable: () => {
+    configUnreadable = true;
   }
 });
 
@@ -1613,7 +1617,7 @@ app.whenReady().then(async () => {
   const launchedHidden = process.argv.includes("--hidden");
   if (!launchedHidden) createSplash();
   runtimeSettings = { ...startupStore.settings };
-  startupStatus = await startupManager.configure(runtimeSettings.startWithWindows);
+  if (!configUnreadable) startupStatus = await startupManager.configure(runtimeSettings.startWithWindows);
 
   createWindow(!launchedHidden);
   createTray();
@@ -1631,6 +1635,7 @@ app.whenReady().then(async () => {
       startupStatus,
       presenceStatus: statusPayload(),
       corruptedBackup,
+      unreadableConfig: configUnreadable,
       appVersion: app.getVersion(),
       updated
     };
