@@ -255,7 +255,7 @@ async function fetchLatestRelease() {
     });
 
     if (!response.ok) return undefined;
-    return response.json();
+    return await response.json();
   } finally {
     clearTimeout(timeout);
   }

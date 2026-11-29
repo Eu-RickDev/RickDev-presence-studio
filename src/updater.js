@@ -39,6 +39,7 @@ const APPLY_SCRIPT = [
 ].join("\n");
 
 const START_TIMEOUT_MS = 20000;
+const DOWNLOAD_STALL_MS = 30000;
 
 function powershellArguments(script) {
   return [
@@ -94,25 +95,50 @@ function updateFileName(version) {
   return `${UPDATE_FILE_PREFIX}${safe}.exe`;
 }
 
-async function downloadUpdate({ url, size = 0, sha256, target, fetch, onProgress = () => {}, fileSystem = fs.promises }) {
+async function downloadUpdate({
+  url,
+  size = 0,
+  sha256,
+  target,
+  fetch,
+  onProgress = () => {},
+  fileSystem = fs.promises,
+  stallMs = DOWNLOAD_STALL_MS
+}) {
   if (!/^[0-9a-f]{64}$/.test(String(sha256 || ""))) {
     throw new Error("A versão publicada não informa o SHA-256 do executável.");
   }
 
-  const response = await fetch(url, { headers: { "User-Agent": "RickDev-Presence-Studio" } });
-  if (!response.ok || !response.body) throw new Error("Não foi possível baixar a atualização.");
+  const controller = new AbortController();
+  const stalled = new Promise((_resolve, reject) => {
+    controller.signal.addEventListener("abort", () => reject(new Error("stalled")), { once: true });
+  });
+  stalled.catch(() => {});
+  let stallTimer;
+  const untilStalled = (promise) => {
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => controller.abort(), stallMs);
+    return Promise.race([promise, stalled]);
+  };
 
-  const total = Number(size) || Number(response.headers?.get?.("content-length")) || 0;
   const temporary = `${target}.part`;
   const hash = crypto.createHash("sha256");
   let received = 0;
-
-  await fileSystem.mkdir(path.dirname(target), { recursive: true });
-  const file = await fileSystem.open(temporary, "w");
+  let file;
+  let reader;
   try {
-    const reader = response.body.getReader();
+    const response = await untilStalled(fetch(url, {
+      headers: { "User-Agent": "RickDev-Presence-Studio" },
+      signal: controller.signal
+    }));
+    if (!response.ok || !response.body) throw new Error("Não foi possível baixar a atualização.");
+
+    const total = Number(size) || Number(response.headers?.get?.("content-length")) || 0;
+    await fileSystem.mkdir(path.dirname(target), { recursive: true });
+    file = await fileSystem.open(temporary, "w");
+    reader = response.body.getReader();
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await untilStalled(reader.read());
       if (done) break;
       const chunk = Buffer.from(value);
       hash.update(chunk);
@@ -120,12 +146,21 @@ async function downloadUpdate({ url, size = 0, sha256, target, fetch, onProgress
       received += chunk.length;
       onProgress({ received, total });
     }
+    await file.close();
+    file = undefined;
   } catch (error) {
-    await file.close().catch(() => {});
-    await fileSystem.rm(temporary, { force: true }).catch(() => {});
+    if (file) {
+      await file.close().catch(() => {});
+      await fileSystem.rm(temporary, { force: true }).catch(() => {});
+    }
+    if (controller.signal.aborted) {
+      reader?.cancel().catch(() => {});
+      throw new Error("O download da atualização parou de responder. Confira a internet e tente de novo.");
+    }
     throw error;
+  } finally {
+    clearTimeout(stallTimer);
   }
-  await file.close();
 
   if ((size && received !== Number(size)) || hash.digest("hex") !== sha256) {
     await fileSystem.rm(temporary, { force: true }).catch(() => {});
