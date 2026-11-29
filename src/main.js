@@ -379,12 +379,17 @@ function currentImage() {
   return { slot: variants[imageRotationIndex % variants.length].slot, since: imageRotationAt };
 }
 
+function timerSignature(config) {
+  return `${config.timerMode}|${config.timerStart}`;
+}
+
 function statusPayload() {
   const connected = presenceConnected();
   return {
     ...lastStatus,
     connected,
     startedAt: connected ? activeStartTimestamp?.getTime() : undefined,
+    timer: connected ? timerSignature(activeConfig) : undefined,
     text: connected ? currentText() : undefined,
     image: connected ? currentImage() : undefined,
     liveProfile: connected ? liveProfile?.index : undefined
