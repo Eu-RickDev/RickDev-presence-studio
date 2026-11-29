@@ -1,5 +1,6 @@
 const fs = require("fs");
 const path = require("path");
+const { compareVersions } = require("./version");
 
 const APP_NAME = "RickDev Presence Studio";
 const EXECUTABLE_NAME = `${APP_NAME}.exe`;
@@ -86,9 +87,9 @@ function createStartupManager(app, options = {}) {
       targetStat = undefined;
     }
     const manifest = await readManifest();
-    if (targetStat?.isFile()
-      && manifest?.version === app.getVersion()
-      && manifest?.size === targetStat.size) {
+    const managedUpToDate = manifest?.version === app.getVersion()
+      || compareVersions(app.getVersion(), manifest?.version) > 0;
+    if (targetStat?.isFile() && manifest?.size === targetStat.size && managedUpToDate) {
       return { path: target, managed: true, updated: false };
     }
 
