@@ -69,6 +69,7 @@ let previewVariantAt = Date.now();
 let previewImageVariant = 0;
 let previewImageVariantAt = Date.now();
 let timerStartedAt = Date.now();
+let liveTimer;
 let connected = false;
 const failedPreviewImages = new Set();
 let profileStore;
@@ -595,7 +596,9 @@ function formatClockDuration(ms) {
 
 function renderTimer(config = getConfig()) {
   const now = Date.now();
-  const startMs = config.timerMode === "manual" && !connected ? now : timerStartedAt;
+  const timerIsLive = connected && liveProfileIndex === activeProfile
+    && liveTimer === `${config.timerMode}|${config.timerStart}`;
+  const startMs = config.timerMode === "manual" && !timerIsLive ? now : timerStartedAt;
   const timestamps = PresenceFormat.timerTimestamps(config, { startMs, nowMs: now });
   document.querySelector("#previewTimer").textContent = timestamps?.end
     ? `${formatClockDuration(timestamps.end - now)} restante`
@@ -762,7 +765,7 @@ function syncPreviewImage(image) {
   renderPreview();
 }
 
-function setStatus({ status, message, startedAt, connected: isConnected, text, image, liveProfile }) {
+function setStatus({ status, message, startedAt, timer, connected: isConnected, text, image, liveProfile }) {
   const wasConnected = connected;
   connected = typeof isConnected === "boolean" ? isConnected : status === "online";
   const nextLive = connected && Number.isInteger(liveProfile) ? liveProfile : undefined;
@@ -771,6 +774,7 @@ function setStatus({ status, message, startedAt, connected: isConnected, text, i
     renderProfiles();
   }
   if (connected && Number.isFinite(startedAt)) timerStartedAt = startedAt;
+  liveTimer = connected ? timer : undefined;
   statusPill.className = `connection-pill ${status}`;
   statusText.textContent = message;
   connectButton.querySelector("span").textContent = connected ? "Atualizar presence" : "Ativar presence";
@@ -1454,6 +1458,9 @@ window.presenceAPI.loadConfig().then((store) => {
   }
   if (store.presenceStatus) setStatus(store.presenceStatus);
   if (store.updated) showToast(`Atualizado para a versão ${store.appVersion}.`, 5000);
+  if (store.unreadableConfig) {
+    showToast("Outro programa bloqueou o arquivo de configuração. Para não perder seus perfis, o Studio não vai salvar mudanças até ser aberto de novo.", 10000);
+  }
   if (store.corruptedBackup) {
     showToast("O arquivo de configuração estava corrompido e foi guardado como cópia. Os perfis voltaram ao padrão.", 8000);
   }

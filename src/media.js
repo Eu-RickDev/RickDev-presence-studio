@@ -10,7 +10,7 @@ const MAX_DURATION_MS = 24 * 60 * 60 * 1000;
 const MAX_UNIX_TIMESTAMP_MS = 2147483647000;
 const NON_BREAKING_SPACE = String.fromCharCode(160);
 const BROWSER_APPS = ["chrome", "msedge", "opera", "brave", "vivaldi", "firefox", "yandex", "arc"];
-const BROWSER_APP = new RegExp(`^(${BROWSER_APPS.join("|")})\.exe$`, "i");
+const BROWSER_APP = new RegExp(`^(${BROWSER_APPS.join("|")})\\.exe$`, "i");
 const WINDOW_TITLES_TYPE = [
   "using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;",
   "public static class RickDevWindows {",
@@ -52,9 +52,9 @@ const WATCHER_SCRIPT = [
   "$windowTitles = $false",
   `try { Add-Type -TypeDefinition '${WINDOW_TITLES_TYPE}'; $windowTitles = $true } catch { }`,
   "function Window-Titles($app) {",
-  `  if (-not $windowTitles -or $app -notmatch '^(${BROWSER_APPS.join("|")})\.exe$') { return @() }`,
+  `  if (-not $windowTitles -or $app -notmatch '^(${BROWSER_APPS.join("|")})\\.exe$') { return @() }`,
   "  try {",
-  "    $ids = @(Get-Process -Name ($app -replace '\.exe$', '') -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })",
+  "    $ids = @(Get-Process -Name ($app -replace '\\.exe$', '') -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })",
   "    if ($ids.Count -eq 0) { return @() }",
   "    return [RickDevWindows]::Titles([int[]]$ids)",
   "  } catch { return @() }",

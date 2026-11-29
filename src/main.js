@@ -69,6 +69,7 @@ const UPDATE_PROGRESS_SPACING_MS = 150;
 let mainWindow;
 let splashWindow;
 let splashShownAt = 0;
+let revealWhenReady = false;
 let tray;
 let rpc;
 let activeClientId;
@@ -88,6 +89,7 @@ let trayNoticeShown = false;
 let startupStatus = { ok: true, active: false };
 let lastStatus = { status: "offline", message: "Desconectado" };
 let corruptedConfigBackup;
+let configUnreadable = false;
 let mediaWatcher;
 let lastMediaPayload;
 let latestMedia;
@@ -141,6 +143,9 @@ const startupManager = createStartupManager(app);
 const configStore = createConfigStore(() => app.getPath("userData"), {
   onCorrupted: (backup) => {
     corruptedConfigBackup = backup;
+  },
+  onUnreadable: () => {
+    configUnreadable = true;
   }
 });
 
@@ -254,7 +259,7 @@ async function fetchLatestRelease() {
     });
 
     if (!response.ok) return undefined;
-    return response.json();
+    return await response.json();
   } finally {
     clearTimeout(timeout);
   }
@@ -374,12 +379,17 @@ function currentImage() {
   return { slot: variants[imageRotationIndex % variants.length].slot, since: imageRotationAt };
 }
 
+function timerSignature(config) {
+  return `${config.timerMode}|${config.timerStart}`;
+}
+
 function statusPayload() {
   const connected = presenceConnected();
   return {
     ...lastStatus,
     connected,
     startedAt: connected ? activeStartTimestamp?.getTime() : undefined,
+    timer: connected ? timerSignature(activeConfig) : undefined,
     text: connected ? currentText() : undefined,
     image: connected ? currentImage() : undefined,
     liveProfile: connected ? liveProfile?.index : undefined
@@ -1443,6 +1453,7 @@ function createWindow(show = true) {
     if (url !== mainWindow.webContents.getURL()) event.preventDefault();
   });
 
+  revealWhenReady = show;
   if (show) setTimeout(revealMainWindow, MAIN_WINDOW_FALLBACK_MS).unref();
   mainWindow.loadFile(path.join(__dirname, "renderer", "index.html"));
   mainWindow.webContents.once("did-finish-load", scheduleUpdateCheck);
@@ -1611,7 +1622,7 @@ app.whenReady().then(async () => {
   const launchedHidden = process.argv.includes("--hidden");
   if (!launchedHidden) createSplash();
   runtimeSettings = { ...startupStore.settings };
-  startupStatus = await startupManager.configure(runtimeSettings.startWithWindows);
+  if (!configUnreadable) startupStatus = await startupManager.configure(runtimeSettings.startWithWindows);
 
   createWindow(!launchedHidden);
   createTray();
@@ -1629,13 +1640,14 @@ app.whenReady().then(async () => {
       startupStatus,
       presenceStatus: statusPayload(),
       corruptedBackup,
+      unreadableConfig: configUnreadable,
       appVersion: app.getVersion(),
       updated
     };
   });
   ipcMain.handle("link:open", (_event, url) => openExternalLink(url));
   ipcMain.on("ui:ready", (event) => {
-    if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) revealMainWindow();
+    if (revealWhenReady && mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) revealMainWindow();
   });
   ipcMain.handle("config:save", async (_event, config) => {
     const previous = runtimeSettings;
