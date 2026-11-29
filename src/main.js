@@ -69,6 +69,7 @@ const UPDATE_PROGRESS_SPACING_MS = 150;
 let mainWindow;
 let splashWindow;
 let splashShownAt = 0;
+let revealWhenReady = false;
 let tray;
 let rpc;
 let activeClientId;
@@ -1443,6 +1444,7 @@ function createWindow(show = true) {
     if (url !== mainWindow.webContents.getURL()) event.preventDefault();
   });
 
+  revealWhenReady = show;
   if (show) setTimeout(revealMainWindow, MAIN_WINDOW_FALLBACK_MS).unref();
   mainWindow.loadFile(path.join(__dirname, "renderer", "index.html"));
   mainWindow.webContents.once("did-finish-load", scheduleUpdateCheck);
@@ -1635,7 +1637,7 @@ app.whenReady().then(async () => {
   });
   ipcMain.handle("link:open", (_event, url) => openExternalLink(url));
   ipcMain.on("ui:ready", (event) => {
-    if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) revealMainWindow();
+    if (revealWhenReady && mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) revealMainWindow();
   });
   ipcMain.handle("config:save", async (_event, config) => {
     const previous = runtimeSettings;
